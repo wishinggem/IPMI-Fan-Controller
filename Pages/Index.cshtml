@@ -1,0 +1,329 @@
+﻿@page
+@model IndexModel
+@{
+    ViewData["Title"] = $"Dell iDRAC Fan Control - {Model.HostName}";
+}
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>@ViewData["Title"]</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #0a0e27;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            position: relative;
+            overflow-x: hidden;
+        }
+
+            body::before {
+                content: '';
+                position: fixed;
+                top: -50%;
+                left: -50%;
+                width: 200%;
+                height: 200%;
+                background: radial-gradient(circle at 30% 50%, rgba(79,70,229,0.15) 0%, transparent 50%), radial-gradient(circle at 70% 50%, rgba(236,72,153,0.15) 0%, transparent 50%);
+                animation: gradientShift 15s ease infinite;
+                z-index: 0;
+            }
+
+        @@keyframes gradientShift {
+            0%, 100% {
+                transform: translate(0,0) rotate(0deg);
+            }
+
+            50% {
+                transform: translate(5%,5%) rotate(5deg);
+            }
+        }
+
+        .container {
+            background: rgba(17,24,39,0.9);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255,255,255,0.1);
+            padding: 48px;
+            border-radius: 24px;
+            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5);
+            max-width: 500px;
+            width: 100%;
+            position: relative;
+            z-index: 1;
+        }
+
+        h1 {
+            color: #fff;
+            margin-bottom: 40px;
+            text-align: center;
+            font-size: 24px;
+            font-weight: 600;
+            letter-spacing: -0.5px;
+        }
+
+        .hostname {
+            color: #818cf8;
+            font-weight: 500;
+            display: block;
+            font-size: 14px;
+            margin-top: 8px;
+            opacity: 0.8;
+        }
+
+        .status {
+            padding: 16px 20px;
+            margin-bottom: 32px;
+            border-radius: 12px;
+            text-align: center;
+            font-weight: 500;
+            font-size: 14px;
+            animation: slideDown 0.3s ease;
+        }
+
+        @@keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .status.success {
+            background: rgba(16,185,129,0.15);
+            color: #6ee7b7;
+            border: 1px solid rgba(16,185,129,0.3);
+        }
+
+        .status.error {
+            background: rgba(239,68,68,0.15);
+            color: #fca5a5;
+            border: 1px solid rgba(239,68,68,0.3);
+        }
+
+        .slider-container {
+            margin: 48px 0;
+        }
+
+        .speed-display {
+            font-size: 56px;
+            font-weight: 700;
+            color: #fff;
+            text-align: center;
+            line-height: 1;
+            letter-spacing: -2px;
+        }
+
+        .speed-unit {
+            font-size: 24px;
+            color: #818cf8;
+            margin-left: 4px;
+            opacity: 0.7;
+        }
+
+        .speed-label {
+            font-size: 12px;
+            color: rgba(255,255,255,0.5);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-top: 8px;
+            font-weight: 600;
+            text-align: center;
+        }
+
+        /* Numeric input */
+        #fanSpeedInput {
+            width: 100%;
+            padding: 8px 12px;
+            font-size: 16px;
+            margin-top: 12px;
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.2);
+            background: rgba(255,255,255,0.05);
+            color: #fff;
+            text-align: center;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            -webkit-appearance: none;
+            height: 16px;
+            border-radius: 8px;
+            background: rgba(255,255,255,0.1);
+            outline: none;
+            margin: 32px 0;
+        }
+
+            input[type="range"]::-webkit-slider-thumb {
+                -webkit-appearance: none;
+                appearance: none;
+                width: 24px;
+                height: 24px;
+                background: #8b5cf6;
+                cursor: pointer;
+                border-radius: 50%;
+                box-shadow: 0 0 6px rgba(139,92,246,0.5);
+                transition: transform 0.2s;
+            }
+
+            input[type="range"]:active::-webkit-slider-thumb {
+                transform: scale(1.2);
+            }
+
+        button {
+            width: 100%;
+            padding: 18px 24px;
+            font-size: 16px;
+            font-weight: 600;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-transform: none;
+            letter-spacing: 0.3px;
+            position: relative;
+            overflow: hidden;
+        }
+
+            button::before {
+                content: '';
+                position: absolute;
+                top: 50%;
+                left: 50%;
+                width: 0;
+                height: 0;
+                border-radius: 50%;
+                background: rgba(255,255,255,0.1);
+                transform: translate(-50%,-50%);
+                transition: width 0.6s, height 0.6s;
+            }
+
+            button:hover::before {
+                width: 300px;
+                height: 300px;
+            }
+
+            button span {
+                position: relative;
+                z-index: 1;
+            }
+
+        .btn-primary {
+            background: linear-gradient(135deg,#6366f1 0%,#8b5cf6 100%);
+            color: white;
+            margin-bottom: 12px;
+            box-shadow: 0 4px 20px rgba(99,102,241,0.4);
+        }
+
+            .btn-primary:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 6px 25px rgba(99,102,241,0.5);
+            }
+
+            .btn-primary:active {
+                transform: translateY(0);
+            }
+
+        .btn-secondary {
+            background: rgba(255,255,255,0.05);
+            color: #d1d5db;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+            .btn-secondary:hover {
+                background: rgba(255,255,255,0.08);
+                border-color: rgba(255,255,255,0.2);
+                transform: translateY(-2px);
+            }
+
+            .btn-secondary:active {
+                transform: translateY(0);
+            }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>
+            🌡️ Dell Fan Control
+            <span class="hostname">@Model.HostName</span>
+        </h1>
+
+        @if (!string.IsNullOrEmpty(Model.StatusMessage))
+        {
+            <div class="status @(Model.StatusMessage.Contains("Error") ? "error" : "success")">
+                @Model.StatusMessage
+            </div>
+        }
+
+        <form method="post" asp-page-handler="SetFanSpeed" id="fanForm">
+            <div class="slider-container">
+                <div class="speed-display">
+                    <span id="speedValue">@Model.FanSpeed</span><span class="speed-unit">%</span>
+                </div>
+                <div class="speed-label">Fan Speed</div>
+
+                <input type="range"
+                       id="fanSpeedSlider"
+                       name="FanSpeed"
+                       min="5"
+                       max="100"
+                       value="@Model.FanSpeed">
+
+                <input type="number"
+                       id="fanSpeedInput"
+                       min="5"
+                       max="100"
+                       value="@Model.FanSpeed">
+            </div>
+
+            <button type="submit" class="btn-primary"><span>Set Fan Speed</span></button>
+        </form>
+
+        <form method="post" asp-page-handler="SetAuto">
+            <button type="submit" class="btn-secondary"><span>Set to Automatic</span></button>
+        </form>
+    </div>
+
+    <script>
+        const slider = document.getElementById('fanSpeedSlider');
+        const inputBox = document.getElementById('fanSpeedInput');
+        const speedValue = document.getElementById('speedValue');
+
+        function updateSliderGradient(slider) {
+            const value = (slider.value - slider.min) / (slider.max - slider.min) * 100;
+            slider.style.background = `linear-gradient(to right, #6366f1 0%, #8b5cf6 ${value}%, rgba(255,255,255,0.1) ${value}%, rgba(255,255,255,0.1) 100%)`;
+        }
+
+        // Slider input -> update display and input box
+        slider.addEventListener('input', e => {
+            speedValue.textContent = e.target.value;
+            inputBox.value = e.target.value;
+            updateSliderGradient(e.target);
+        });
+
+        // Input box -> update slider
+        inputBox.addEventListener('input', e => {
+            let val = Math.min(Math.max(e.target.value, slider.min), slider.max);
+            slider.value = val;
+            speedValue.textContent = val;
+            updateSliderGradient(slider);
+        });
+
+        // Initialize gradient
+        updateSliderGradient(slider);
+    </script>
+</body>
+</html>
