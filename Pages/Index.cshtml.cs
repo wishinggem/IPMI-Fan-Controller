@@ -23,14 +23,31 @@ namespace IPMI_Fan_Controller.Pages
             _config = config;
         }
 
-        public void OnGet()
+        public async Task OnGetAsync()
         {
             HostName = _config["HOST_NAME"] ?? "Server";
-            FanSpeed = int.Parse(_config["PREFERRED_FAN_SPEED"] ?? "30");
+
+            var host = _config["IDRAC_HOST"];
+            var user = _config["IDRAC_USER"];
+            var pass = _config["IDRAC_PASS"];
+            int currentStartingFanSpeed = await GetFanSpeed(host, user, pass) ?? -1;
+            if (currentStartingFanSpeed != -1)
+            {
+                FanSpeed = currentStartingFanSpeed;
+            }
+            else
+            {
+                FanSpeed = int.Parse(_config["PREFERRED_FAN_SPEED"] ?? "30");
+            }
+
+            
+            ViewData["CPUTemp"] = GetCpuTemperature(host, user, pass);
+            ViewData["FanRPM"] = GetFanSpeed(host, user, pass);
         }
 
         public async Task<IActionResult> OnPostSetFanSpeedAsync()
         {
+            _logger.LogInformation($"Attempting to set fan speed: {FanSpeed}");
             var host = _config["IDRAC_HOST"];
             var user = _config["IDRAC_USER"];
             var pass = _config["IDRAC_PASS"];
@@ -57,7 +74,7 @@ namespace IPMI_Fan_Controller.Pages
                 StatusMessage = $"Error: {ex.Message}";
                 _logger.LogError(ex, "Failed to set fan speed");
             }
-
+            IpmiStartupService.currentFanSpeed = FanSpeed;
             return Page();
         }
 
@@ -84,7 +101,7 @@ namespace IPMI_Fan_Controller.Pages
                 StatusMessage = $"Error: {ex.Message}";
                 _logger.LogError(ex, "Failed to set auto mode");
             }
-
+            IpmiStartupService.currentFanSpeed = await GetFanSpeed(host, user, pass);
             return Page();
         }
 
@@ -112,6 +129,105 @@ namespace IPMI_Fan_Controller.Pages
                 throw new Exception($"ipmitool failed: {error}");
 
             return output;
+        }
+
+        public async Task<double?> GetCpuTemperature(string host, string user, string pass)
+        {
+            // Command to list only temperature sensors
+            string command = "sdr type temperature";
+            string rawData;
+
+            try
+            {
+                rawData = await RunIpmiCommand(host, user, pass, command);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error retrieving temperature data: {ex.Message}");
+                return null;
+            }
+
+            // Keywords to identify CPU or Core temperature sensors
+            var cpuKeywords = new[] { "CPU", "Core", "Processor", "P1", "P2" };
+
+            var lines = rawData.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+
+            foreach (var line in lines)
+            {
+                // 1. Check if the sensor name contains a CPU keyword
+                if (cpuKeywords.Any(k => line.Contains(k, StringComparison.OrdinalIgnoreCase)))
+                {
+                    // The format is typically: "Name | 01h | ok | 07.1 | **45 degrees C** | non-discrete"
+                    var parts = line.Split('|', StringSplitOptions.TrimEntries);
+
+                    if (parts.Length >= 5)
+                    {
+                        // The fifth part contains the reading and unit (e.g., "45 degrees C")
+                        string readingAndUnit = parts[4];
+
+                        // Extract just the numeric part
+                        var numericPart = readingAndUnit.Split(' ')[0];
+
+                        if (double.TryParse(numericPart, out double temp))
+                        {
+                            // Return the first valid CPU temp found
+                            Console.WriteLine($"Found Temperature Sensor: {parts[0].Trim()} = {temp}°C");
+                            return temp;
+                        }
+                    }
+                }
+            }
+
+            Console.WriteLine("No primary CPU temperature sensor found in the output.");
+            return null;
+        }
+
+        public async Task<int?> GetFanSpeed(string host, string user, string pass)
+        {
+            // Command to list only fan sensors
+            string command = "sdr type fan";
+            string rawData;
+
+            try
+            {
+                rawData = await RunIpmiCommand(host, user, pass, command);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error retrieving fan speed data: {ex.Message}");
+                return null;
+            }
+
+            var lines = rawData.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+
+            foreach (var line in lines)
+            {
+                // Fan lines will always contain "RPM" in the reading section
+                if (line.Contains("RPM", StringComparison.OrdinalIgnoreCase))
+                {
+                    // The format is typically: "Name | 01h | ok | 10.1 | **1500 RPM** | discrete"
+                    var parts = line.Split('|', StringSplitOptions.TrimEntries);
+
+                    if (parts.Length >= 5)
+                    {
+                        // The fifth part contains the reading and unit (e.g., "1500 RPM")
+                        string readingAndUnit = parts[4];
+
+                        // Extract just the numeric part
+                        var numericPart = readingAndUnit.Split(' ')[0];
+
+                        if (int.TryParse(numericPart, out int rpm))
+                        {
+                            // Return the first valid fan speed found
+                            Console.WriteLine($"Found Fan Sensor: {parts[0].Trim()} = {rpm} RPM");
+                            return rpm;
+                        }
+                    }
+                }
+            }
+
+            Console.WriteLine("No valid fan speed sensor found in the output.");
+            return null;
         }
     }
 }

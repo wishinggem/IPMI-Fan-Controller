@@ -8,28 +8,11 @@ namespace IPMI_Fan_Controller
 
             // Add services to the container.
             builder.Services.AddSingleton<IpmiStartupService>();
+            builder.Services.AddHostedService<FanControlWorker>();
             builder.Services.AddRazorPages();
             builder.Configuration.AddEnvironmentVariables();
 
             var app = builder.Build();
-
-            using (var scope = app.Services.CreateScope())
-            {
-                var ipmiService = scope.ServiceProvider.GetRequiredService<IpmiStartupService>();
-
-                // Fire-and-forget async call
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        await ipmiService.InitializeFanAsync();
-                    }
-                    catch (Exception ex)
-                    {
-                        Console.WriteLine($"IPMI startup error: {ex.Message}");
-                    }
-                });
-            }
 
             // Configure the HTTP request pipeline.
             if (!app.Environment.IsDevelopment())
